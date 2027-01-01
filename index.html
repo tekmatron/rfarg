@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-9uYML+zhuDZ2WFsaUH9ydpy7BrFFIBix8P1Pivs/rEU='; style-src 'sha256-wwt+x5YDdPmrPqj9weGhwNbbufxBfTBOOmP/jFn61nk='; img-src 'self' https://rfarg.com https://www.rfarg.com; connect-src 'self' https://rfarg.com https://www.rfarg.com https://api.web3forms.com; base-uri 'none'; form-action https://api.web3forms.com">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-xMaZv+K1ml65WJv1NJWzmcxYyP9wZDkfAuJotUswywg='; style-src 'sha256-wwt+x5YDdPmrPqj9weGhwNbbufxBfTBOOmP/jFn61nk='; img-src 'self' https://rfarg.com https://www.rfarg.com; connect-src 'self' https://rfarg.com https://www.rfarg.com https://api.web3forms.com; base-uri 'none'; form-action https://api.web3forms.com">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>RF ARG — Stock de ropa con RFID</title>
 <meta name="description" content="Control de stock con RFID para marcas de ropa en Argentina. Conteo, caja y antirrobo con una etiqueta por prenda.">
@@ -114,7 +114,11 @@ const nap=ms=>new Promise(r=>setTimeout(r,ms));
 const pull=async(src,i)=>{const c=new AbortController();let t;const wait=()=>{clearTimeout(t);t=setTimeout(()=>c.abort(),15000+i*5000)};wait();try{const r=await fetch(src,{signal:c.signal,cache:i?'reload':'default'});if(!r.ok||!r.body)throw 0;const d=r.body.getReader(),a=[];for(;;){const {done,value}=await d.read();if(done)break;wait();a.push(value)}return new Blob(a,{type:'image/webp'})}finally{clearTimeout(t)}};
 const decode=async(b,src)=>{try{return await createImageBitmap(b)}catch{const m=new Image();m.src=src;await m.decode();return m}};
 const again=async f=>{for(let i=0;;i++)try{return await f(i)}catch(e){if(i>7)throw e;await nap(Math.min(6000,250*2**i)*(1+Math.random()*.3))}};
-const get=src=>again(async i=>decode(await pull(src,i),src)); get.raw=src=>again(i=>pull(src,i));
+// the browser can empty a picture without any error (its graphics part restarted): draw them all tiny and see which still show. null = this browser does not let us look
+const CELL=8, look=(pics,top)=>{const c=document.createElement('canvas'),n=pics.length+2;c.width=n*CELL;c.height=CELL;const g=c.getContext('2d',{willReadFrequently:true});if(!g)return null;g.imageSmoothingQuality='high';g.fillStyle='#fff';g.fillRect(0,0,CELL,CELL);try{if(top)g.drawImage(top,top.width>>1,top.height>>4,8,8,CELL,0,CELL,CELL);pics.forEach((p,i)=>g.drawImage(p,(i+2)*CELL,0,CELL,CELL))}catch{return false}
+  let d;try{d=g.getImageData(0,0,c.width,CELL).data}catch{return null}const sum=new Array(n).fill(0);for(let i=0;i<d.length;i+=4){const k=(i/4%c.width)/CELL|0;sum[k]+=k===1?(d[i]+d[i+1]+d[i+2])/CELL**2:d[i+3]}return !sum[0]?null:(!top||sum[1]>=60)&&sum.slice(2).every(v=>v>0)};
+// the files stay in memory, so putting a picture back needs no internet
+const kept=new Map(), get=src=>again(async i=>{const f=kept.get(src)||await pull(src,i);try{let b=await decode(f,src);if(i<5&&look([b])===false){b=new Image();b.src=src;await b.decode();if(look([b])===false)throw 0}kept.set(src,f);return b}catch(e){kept.delete(src);throw e}}); get.raw=src=>again(i=>pull(src,i));
 // smooth curve through the key moments that never swings past them
 function curve(T,Y){const n=T.length,h=[],d=[],m=[];for(let i=0;i<n-1;i++){h[i]=T[i+1]-T[i];d[i]=(Y[i+1]-Y[i])/h[i]}m[0]=m[n-1]=0;for(let i=1;i<n-1;i++)m[i]=d[i-1]*d[i]<=0?0:3*(h[i-1]+h[i])/((2*h[i]+h[i-1])/d[i-1]+(h[i]+2*h[i-1])/d[i]);
   return t=>{if(t<=T[0])return Y[0];if(t>=T[n-1])return Y[n-1];let i=0;while(t>T[i+1])i++;const u=(t-T[i])/h[i],v=1-u;return Y[i]*(1+2*u)*v*v+m[i]*h[i]*u*v*v+Y[i+1]*u*u*(3-2*u)-m[i+1]*h[i]*u*u*v}}
@@ -143,24 +147,24 @@ arm.draw=(g,k,w,x,y,turn)=>{
 function waves(g,n,size,on,now,to){const a=to?Math.atan2(to[1]-n[1],to[0]-n[0]):Math.atan2(n[3]-n[1],n[2]-n[0]);g.strokeStyle=BLUE;g.lineCap='round';for(let j=0;j<3;j++){const v=(now/2100+j/3)%1;g.globalAlpha=on*Math.sin(Math.PI*v)**1.3*.8;g.lineWidth=Math.max(1.6,size*.011);g.beginPath();g.arc(n[0],n[1],size*(.16+.85*v),a-.5,a+.5);g.stroke()}g.globalAlpha=1}
 function shadow(g,x,y,rx,ry,al){g.save();g.translate(x,y);g.scale(rx,ry);const r=g.createRadialGradient(0,0,0,0,0,1);r.addColorStop(0,`rgba(40,28,18,${al})`);r.addColorStop(.55,`rgba(40,28,18,${al*.45})`);r.addColorStop(1,'rgba(40,28,18,0)');g.fillStyle=r;g.fillRect(-1,-1,2,2);g.restore()}
 
-const peek=Object.assign(document.createElement('canvas'),{width:2,height:2}).getContext('2d',{willReadFrequently:true});
 /* a scene: a sticky screen whose moment t follows the scroll on a soft spring */
 class Scene{
   constructor(root,names,steps){Object.assign(this,{root,names,steps,img:{},pos:0,vel:0,aim:0,moved:0,step:-9,near:false,ready:false});this.stage=root.querySelector('.stage');this.caps=[...root.querySelectorAll('.step')];this.num=root.querySelectorAll('.n');
     const mk=()=>{const c=document.createElement('canvas');c.setAttribute('aria-hidden','true');this.stage.append(c);return c};this.a=mk();this.tag=root.querySelector('.tag');if(this.tag)this.stage.append(this.tag);this.b=mk();this.ga=this.a.getContext('2d',{alpha:false});this.gb=this.b.getContext('2d');this.ui=root.querySelector('.ui');this.stage.append(this.ui);root.classList.add('live');for(const c of [this.a,this.b])c.addEventListener('contextrestored',()=>this.fresh());
     for(const m of root.querySelectorAll('.tag img')){let n=0;const redo=()=>{if(n++<8)setTimeout(()=>{m.src=m.getAttribute('src').split('?')[0]+'?'+n},300*2**Math.min(n,4))};m.addEventListener('error',redo);if(m.complete&&!m.naturalWidth)redo()}
     new IntersectionObserver(e=>{this.near=e[0].isIntersecting;if(this.near){this.load();wake()}},{rootMargin:'120% 0%'}).observe(this.stage)}
-  load(){if(this.asked)return;this.asked=1;const slow=setTimeout(()=>{this.root.classList.add('slow');all()},1500),mine=this.names.filter(n=>!this.img[n]).map(n=>get(`/img/${n}.webp`).then(b=>{this.img[n]=b}));
-    Promise.allSettled(mine).then(()=>{clearTimeout(slow);arm.load();all();if(this.names.every(n=>this.img[n])){this.ready=true;wake()}else{this.root.classList.add('slow');this.asked=0;setTimeout(()=>this.load(),8000)}})}
-  // the browser threw its drawings away (long time in the background): get them back
-  fresh(){if((this.redone=(this.redone||0)+1)>6)return;this.img={};this.ready=false;this.asked=0;arm.pics.clear();this.load()}
-  // the top of every scene is light: if it came out black, the drawing was lost
-  check(){if(!this.ready||!this.near)return;try{peek.drawImage(this.a,this.a.width>>1,this.a.height>>4,8,8,0,0,2,2);const q=peek.getImageData(0,0,1,1).data;if(q[0]+q[1]+q[2]<60)this.fresh()}catch{this.fresh()}}
+  load(){if(this.asked)return;this.asked=1;const img=this.img,cl=this.root.classList,slow=setTimeout(()=>{if(img!==this.img)return;cl.add('slow');cl.remove('drawn');all()},1500),mine=this.names.filter(n=>!img[n]).map(n=>get(`/img/${n}.webp`).then(b=>{img[n]=b}));
+    Promise.allSettled(mine).then(()=>{clearTimeout(slow);if(img!==this.img)return;arm.load();all();if(this.names.every(n=>img[n])){this.ready=true;wake()}else{cl.add('slow');this.asked=0;setTimeout(()=>this.load(),8000)}})}
+  // the drawing was lost: start it again from the files in memory. it never gives up, only waits longer each time, with the still pictures on meanwhile
+  fresh(){if(this.healing)return;this.healing=1;this.ready=false;const n=this.tries=(this.tries||0)+1;if(n>2){this.root.classList.add('slow');this.root.classList.remove('drawn')}
+    setTimeout(()=>{this.healing=0;for(const b of [...Object.values(this.img),...arm.pics.values()])b.close?.();this.img={};arm.pics.clear();this.made=0;this.wipe=true;this.asked=0;this.load()},n>1?Math.min(20000,300*2**n):0)}
+  // the top of every scene is light and every picture shows something: if not, the drawing was lost. one picture per look keeps the motion smooth, all of them on coming back
+  check(every){if(!this.ready||!this.near||document.hidden||!this.root.classList.contains('drawn'))return;const p=[...Object.values(this.img),...arm.pics.values()],ok=look(every?p:[p[this.turn=((this.turn||0)+1)%p.length]],this.a);if(ok===false)this.fresh();else this.tries=0}
   scroll(now){const r=this.root.getBoundingClientRect(),a=clamp(-r.top/(r.height-this.stage.offsetHeight));if(a!==this.aim){this.aim=a;this.moved=now}return r}
   size(cut){const W=this.stage.clientWidth,H=this.stage.clientHeight,k=Math.min(devicePixelRatio||1,2)*cut;this.W=W;this.H=H;this.k=k;for(const c of [this.a,this.b]){const w=Math.round(W*k),h=Math.round(H*k);if(c.width!==w||c.height!==h){c.width=w;c.height=h}}this.tall=W/H<1.05;this.plan(W,H,this.tall)}
   tick(now,dt){const T=.11,z=2/T,x=z*dt/1000,e=1/(1+x+.48*x*x+.235*x*x*x),d=this.pos-this.aim,q=(this.vel+z*d)*dt/1000;this.vel=(this.vel-z*q)*e;this.pos=this.aim+(d+q)*e;if(Math.abs(this.pos-this.aim)<.00003&&Math.abs(this.vel)<.001){this.pos=this.aim;this.vel=0}
     const s=this.steps(this.pos);if(s!==this.step){this.step=s;this.caps.forEach((c,i)=>{c.classList.toggle('on',i===s);if(s>=0)c.classList.toggle('pic',i===s)})}const n=String(Math.floor(this.count(this.pos)+1e-6));if(n!==this.was){this.was=n;for(const e of this.num)e.textContent=n}
-    if(!this.ready)return false;const g=this.ga,b=this.gb,k=this.k;for(const c of [g,b]){c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high'}g.setTransform(k,0,0,k,0,0);g.globalAlpha=1;b.setTransform(1,0,0,1,0,0);b.clearRect(0,0,this.b.width,this.b.height);let live;try{live=this.draw(g,b,this.pos,now,dt)}catch{this.fresh();return false}if(!this.root.classList.contains('drawn')){this.root.classList.add('drawn');setTimeout(()=>this.check(),900)}return live||this.pos!==this.aim}
+    if(!this.ready)return false;if(this.wipe){this.wipe=false;for(const c of [this.a,this.b])c.width=c.width}const g=this.ga,b=this.gb,k=this.k;for(const c of [g,b]){c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high'}g.setTransform(k,0,0,k,0,0);g.globalAlpha=1;b.setTransform(1,0,0,1,0,0);b.clearRect(0,0,this.b.width,this.b.height);let live;try{live=this.draw(g,b,this.pos,now,dt)}catch{this.fresh();return false}if(!this.root.classList.contains('drawn')){this.root.classList.add('drawn');setTimeout(()=>this.check(true),900)}return live||this.pos!==this.aim}
   hand(b,t,p,pose,now,dt,on,total,to){const f=pose*(ARM.n-1),goal=now-this.moved>160?Math.round(f):f;arm.f=Math.abs(goal-arm.f)>9?f:arm.f+(goal-arm.f)*(1-Math.exp(-dt/70));if(Math.abs(goal-arm.f)<.002)arm.f=goal;arm.fill();
     const [x,y,w,turn]=p,out=x-w*.25>this.W||y-w*.25>this.H;const r=out?null:arm.draw(b,this.k,w,x,y,turn);this.ui.style.visibility=r?'visible':'hidden';if(r){this.ui.style.transform=onto(300,592,r.quad);if(on>0)waves(b,r.nose,w*(to?.19:.24),on,now,to);this.ui.style.setProperty('--p',this.count(t)/total)}return arm.f!==goal}
 }
@@ -236,12 +240,12 @@ class Box extends Scene{
 }
 let raf=0,before=0,late=0,cut=1; const head=document.querySelector('header'), kids=['#local','#caja'].map(q=>document.querySelector(q));
 const wake=()=>{if(!raf){if(performance.now()-before>120)before=performance.now()-16;raf=requestAnimationFrame(tick)}};
-const all=()=>{for(const s of scenes)s.load()}, back=()=>{size();setTimeout(()=>{for(const s of scenes)s.check()},250)};
+const all=()=>{for(const s of scenes)s.load()}, back=()=>{size();setTimeout(()=>{for(const s of scenes)s.check(true)},250)};
 const scenes=[new Shop(document.querySelector('#local'),['store','store-soft','rack','rack-soft','cotton','cotton-soft'],p=>p<.15?0:p<.20?-1:p<.50?1:p<.78?-1:p<.868?2:p<.925?-1:3),new Box(document.querySelector('#caja'),['depot','depot-soft','box','tee-blanca','tee-gris','tee-azul'],p=>p<.46?0:p<.52?-1:1)];
 function tick(now){raf=0;const dt=Math.min(250,Math.max(1,now-before));before=now;late=dt>=250?late:late*.9+(dt>42?.1:0);if(late>.62&&cut>.5){cut=Math.max(.5,cut*.75);late=0;for(const s of scenes)s.size(cut)}let live=false;for(const s of scenes)if(s.near&&s.tick(now,dt))live=true;if(live||scenes.some(s=>s.near&&now-s.moved<220))wake()}
 const scroll=()=>{const n=performance.now();for(const s of scenes)s.scroll(n);head.classList.toggle('over',kids.some(e=>{const r=e.getBoundingClientRect(),h=head.offsetHeight*.5;return r.top<=h&&r.bottom>h}));wake()};
 const size=()=>{for(const s of scenes)s.size(cut);scroll()};
-size();for(const s of scenes){s.pos=s.aim;s.moved=0}new ResizeObserver(size).observe(scenes[0].stage);addEventListener('scroll',scroll,{passive:true});addEventListener('said',wake);addEventListener('pageshow',e=>{if(e.persisted)back()});addEventListener('online',()=>{all();wake()});document.addEventListener('visibilitychange',()=>{if(!document.hidden)back()});wake();
+size();for(const s of scenes){s.pos=s.aim;s.moved=0}new ResizeObserver(size).observe(scenes[0].stage);addEventListener('scroll',scroll,{passive:true});addEventListener('said',wake);addEventListener('pageshow',e=>{if(e.persisted)back()});addEventListener('online',()=>{all();wake()});document.addEventListener('visibilitychange',()=>{if(!document.hidden)back()});setInterval(()=>{const n=performance.now();for(const s of scenes)if(n-s.moved>250)s.check()},1000);wake();
 }
 </script>
 </body>
